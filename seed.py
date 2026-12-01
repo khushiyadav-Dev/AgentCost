@@ -26,17 +26,14 @@ def pick(pairs):
     return random.choices(names, weights=weights, k=1)[0]
 
 
-def main():
-    if "--wipe" in sys.argv:
-        import os
-        if os.path.exists(db.DB_PATH):
-            os.remove(db.DB_PATH)
+def seed_demo(days=14, quiet=False):
+    """Insert realistic demo traffic. Safe to call on an empty database."""
     db.init_db()
     random.seed(7)
 
     now = datetime.now(timezone.utc)
     total = 0
-    for day in range(13, -1, -1):
+    for day in range(days - 1, -1, -1):
         calls = random.randint(28, 75)
         for _ in range(calls):
             model = pick(MODELS)
@@ -56,10 +53,21 @@ def main():
                 "model": model, "prompt_tokens": p_tok, "completion_tokens": c_tok,
                 "cost_usd": cost_usd(model, p_tok, c_tok),
                 "latency_ms": random.randint(380, 3200),
+                "api_key": "open",
             })
             total += 1
     t = db.totals()
-    print(f"Seeded {total} calls · total spend ${t['spend']:.2f} · today ${t['today']:.2f}")
+    if not quiet:
+        print(f"Seeded {total} calls · total spend ${t['spend']:.2f} · today ${t['today']:.2f}")
+    return total
+
+
+def main():
+    if "--wipe" in sys.argv:
+        import os
+        if os.path.exists(db.DB_PATH):
+            os.remove(db.DB_PATH)
+    seed_demo()
 
 
 if __name__ == "__main__":

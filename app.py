@@ -16,16 +16,26 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+import csv
+import io
+
+from fastapi import FastAPI, Form, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
+import auth
 import db
 from pricing import DEFAULT_MODEL, cost_usd, estimate_tokens
 
 BUDGET_USD = float(os.getenv("AGENTCOST_BUDGET", "5.00"))   # daily budget
 app = FastAPI(title="AgentCost", version="0.1.0")
 db.init_db()
+
+# A fresh deployment has an empty database — fill it with demo traffic so the
+# dashboard is not blank on first visit. Set AGENTCOST_AUTOSEED=0 to disable.
+if os.getenv("AGENTCOST_AUTOSEED", "1") != "0" and db.totals()["calls"] == 0:
+    from seed import seed_demo
+    seed_demo(quiet=True)
 
 
 # ----------------------------------------------------------------- models
@@ -84,15 +94,29 @@ def call_provider(model: str, prompt: str) -> tuple[str, int, int]:
 
 
 # ----------------------------------------------------------------- routes
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def root():
     return RedirectResponse("/dashboard")
 
 
+@app.get("/healthz")
+def healthz():
+    """Cheap liveness probe — used by Render, Docker and Kubernetes."""
+    t = db.totals()
+    return {"status": "ok", "calls": t["calls"], "spend_usd": round(t["spend"], 4)}
+
+
 @app.post("/v1/chat")
-def chat(req: ChatRequest):
+def chat(req: ChatRequest, request: Request,
+         x_api_key: str | None = Header(default=None, alias="X-API-Key")):
     if not req.prompt.strip():
         raise HTTPException(status_code=400, detail="prompt is empty")
+
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        identity = auth.check(x_api_key, client_ip)
+    except auth.AuthError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
 
     started = time.time()
     try:
@@ -106,6 +130,7 @@ def chat(req: ChatRequest):
         "agent": req.agent, "user_id": req.user_id, "task": req.task,
         "model": req.model, "prompt_tokens": p_tok, "completion_tokens": c_tok,
         "cost_usd": cost_usd(req.model, p_tok, c_tok), "latency_ms": latency,
+        "api_key": identity,
     }
     db.insert_call(row)
 
@@ -123,6 +148,134 @@ def stats():
             "by_model": db.breakdown("model"),
             "daily": db.daily(),
             "recent": db.recent()}
+
+
+
+# ------------------------------------------------------------------- users
+def page(title: str, body: str) -> str:
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<title>{title} — AgentCost</title><style>{CSS}</style></head><body><div class="wrap">
+<h1>AgentCost</h1>
+<div class="sub">{title}</div>
+{NAV}
+{body}
+</div></body></html>"""
+
+
+@app.get("/users", response_class=HTMLResponse)
+def users_page():
+    rows = db.by_user(50)
+    if rows:
+        body = "".join(
+            f"<tr><td><a href='/users/{r['name']}'>{r['name']}</a></td>"
+            f"<td class='n'>{r['calls']}</td><td class='n'>{r['tokens']:,}</td>"
+            f"<td class='n'>{money(r['spend'])}</td><td>{r['last_seen'][:16].replace('T', ' ')}</td></tr>"
+            for r in rows)
+    else:
+        body = "<tr><td colspan='5' style='color:#8b9bb4'>No users yet — send a call to /v1/chat</td></tr>"
+    return page("Users", f"""<table>
+<tr><th>User</th><th class="n">Calls</th><th class="n">Tokens</th><th class="n">Spend</th><th>Last seen</th></tr>
+{body}</table>""")
+
+
+@app.get("/users/{user_id}", response_class=HTMLResponse)
+def user_page(user_id: str):
+    d = db.user_detail(user_id)
+    h = d["head"]
+    if not h["calls"]:
+        return page("User", f"<p class='sub'>No calls for <b>{user_id}</b>.</p>")
+
+    def mini(items, label):
+        if not items:
+            return "<tr><td colspan='3' style='color:#8b9bb4'>none</td></tr>"
+        return "".join(f"<tr><td>{i['name']}</td><td class='n'>{i['calls']}</td>"
+                       f"<td class='n'>{money(i['spend'])}</td></tr>" for i in items)
+
+    recent_rows = "".join(
+        f"<tr><td>{r['ts'][11:19]}</td><td>{r['agent']}</td><td>{r['task']}</td>"
+        f"<td>{r['model']}</td><td class='n'>{r['prompt_tokens'] + r['completion_tokens']:,}</td>"
+        f"<td class='n'>{money(r['cost_usd'])}</td></tr>" for r in d["recent"])
+
+    body = f"""<div class="cards">
+  <div class="card"><div class="k">Spend</div><div class="v">{money(h['spend'])}</div></div>
+  <div class="card"><div class="k">Calls</div><div class="v">{h['calls']:,}</div></div>
+  <div class="card"><div class="k">Tokens</div><div class="v">{h['tokens']:,}</div></div>
+  <div class="card"><div class="k">Last seen</div><div class="v" style="font-size:16px">{h['last_seen'][:16].replace('T', ' ')}</div></div>
+</div>
+<h2>By agent</h2>
+<table><tr><th>Agent</th><th class="n">Calls</th><th class="n">Spend</th></tr>{mini(d['agents'], 'agents')}</table>
+<h2>By task</h2>
+<table><tr><th>Task</th><th class="n">Calls</th><th class="n">Spend</th></tr>{mini(d['tasks'], 'tasks')}</table>
+<h2>Recent calls</h2>
+<table><tr><th>Time</th><th>Agent</th><th>Task</th><th>Model</th>
+<th class="n">Tokens</th><th class="n">Cost</th></tr>{recent_rows}</table>"""
+    return page(f"User {user_id}", body)
+
+
+# ------------------------------------------------------------------- keys
+@app.get("/keys", response_class=HTMLResponse)
+def keys_page(created: str = ""):
+    keys = db.list_keys()
+    rows = "".join(
+        f"<tr><td><code>{k['key'][:12]}…</code></td><td>{k['label']}</td>"
+        f"<td class='n'>{k['calls']}</td><td>{k['created_at'][:16].replace('T', ' ')}</td>"
+        f"<td>{'active' if k['active'] else 'revoked'}</td>"
+        f"<td><form method='post' action='/keys/revoke' style='margin:0'>"
+        f"<input type='hidden' name='key' value='{k['key']}'>"
+        f"<button class='btn'>Revoke</button></form></td></tr>" for k in keys) or \
+        "<tr><td colspan='6' style='color:#8b9bb4'>No keys yet</td></tr>"
+
+    banner = (f"<div class='card' style='margin-bottom:16px'><div class='k'>New key — copy it now</div>"
+              f"<div class='v' style='font-size:16px'><code>{created}</code></div></div>") if created else ""
+
+    body = f"""{banner}
+<form method="post" action="/keys" style="display:flex;gap:10px;margin-bottom:18px">
+  <input name="label" placeholder="key label, e.g. support-bot" style="flex:1;padding:10px 12px;
+         border-radius:10px;border:1px solid #1e2a44;background:#0b1220;color:#e8eefc">
+  <button class="btn primary">Create key</button>
+</form>
+<table><tr><th>Key</th><th>Label</th><th class="n">Calls</th><th>Created</th><th>Status</th><th></th></tr>
+{rows}</table>
+<p class="sub" style="margin-top:18px">Send it as <code>X-API-Key</code>. Auth is enforced only when
+<code>AGENTCOST_REQUIRE_KEY=1</code>; otherwise the demo stays open.</p>"""
+    return page("API keys", body)
+
+
+@app.post("/keys")
+def create_key(label: str = Form("")):
+    key = db.create_key(label)
+    return RedirectResponse(f"/keys?created={key}", status_code=303)
+
+
+@app.post("/keys/revoke")
+def revoke_key(key: str = Form(...)):
+    db.revoke_key(key)
+    return RedirectResponse("/keys", status_code=303)
+
+
+# ------------------------------------------------------------------- export
+@app.get("/export/calls.csv")
+def export_calls():
+    buf = io.StringIO()
+    cols = ["id", "ts", "agent", "user_id", "task", "model", "prompt_tokens",
+            "completion_tokens", "cost_usd", "latency_ms", "api_key"]
+    w = csv.DictWriter(buf, fieldnames=cols)
+    w.writeheader()
+    for row in db.all_calls():
+        w.writerow({c: row[c] for c in cols})
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=agentcost-calls.csv"})
+
+
+@app.get("/export/summary.csv")
+def export_summary():
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["agent", "calls", "tokens", "spend_usd"])
+    for r in db.breakdown("agent", limit=1000):
+        w.writerow([r["name"], r["calls"], r["tokens"], round(r["spend"], 6)])
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=agentcost-summary.csv"})
 
 
 # ----------------------------------------------------------------- dashboard
@@ -154,7 +307,26 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .spark div{flex:1;background:linear-gradient(180deg,#22d3ee,#1d4ed8);border-radius:4px 4px 0 0;min-height:3px}
 .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;
      background:#16213a;color:var(--cyan)}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 22px}
+.nav a{color:#8b9bb4;text-decoration:none;font-size:13px;padding:7px 12px;
+       border:1px solid var(--line);border-radius:99px;background:var(--card)}
+.nav a:hover{color:#e8eefc;border-color:#22d3ee}
+.btn{padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:#16213a;
+     color:#e8eefc;font-size:13px;cursor:pointer}
+.btn.primary{background:#0e7490;border-color:#22d3ee}
+a{color:#22d3ee}
 """
+
+
+
+NAV = """<div class="nav">
+<a href="/dashboard">Dashboard</a>
+<a href="/users">Users</a>
+<a href="/keys">API keys</a>
+<a href="/export/calls.csv">Download calls.csv</a>
+<a href="/export/summary.csv">Download summary.csv</a>
+<a href="/healthz">/healthz</a>
+</div>"""
 
 
 def money(x: float) -> str:
@@ -198,6 +370,7 @@ def dashboard():
 <title>AgentCost — dashboard</title><style>{CSS}</style></head><body><div class="wrap">
 <h1>AgentCost</h1>
 <div class="sub">Where your LLM bill actually goes — per agent, per task, per user.</div>
+{NAV}
 
 <div class="cards">
   <div class="card"><div class="k">Total spend</div><div class="v">{money(t['spend'])}</div></div>
@@ -210,7 +383,7 @@ def dashboard():
 </div>
 
 <h2>Daily spend</h2>
-<div class="spark">{spark or '<div></div>'}</div>
+<div class="spark">{spark or '<div style="height:100%;background:#16213a;border-radius:6px"></div>'}</div>
 
 <h2>Spend by agent</h2>
 <table><tr><th>Agent</th><th class="n">Calls</th><th class="n">Tokens</th><th class="n">Spend</th></tr>

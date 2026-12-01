@@ -8,8 +8,8 @@
 
 [![Live Demo](https://img.shields.io/badge/%E2%96%B6%20LIVE%20DEMO-agentcost--sb3q.onrender.com-00D2FF?style=for-the-badge&logo=render&logoColor=black)](https://agentcost-sb3q.onrender.com/dashboard)
 ![Status](https://img.shields.io/badge/status-live%20%C2%B7%20in%20progress-f0a500?style=for-the-badge)
-![Phase](https://img.shields.io/badge/phase-3%20of%204%20·%20live-00D2FF?style=for-the-badge)
-![Tests](https://img.shields.io/badge/tests-12%20passing-34d399?style=for-the-badge)
+![Phase](https://img.shields.io/badge/phase-4%20of%205%20·%20hardened-00D2FF?style=for-the-badge)
+![Tests](https://img.shields.io/badge/tests-21%20passing-34d399?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
@@ -23,16 +23,17 @@
 
 ## 📍 Project status
 
-**Where it stands:** Phase 1-3 are done. The gateway, cost engine and dashboard work locally and in Docker, 12 tests pass, and the app is **live on Render** — click the demo badge above. Still a prototype: no auth, SQLite, single process. Next up: Terraform on AWS + hardening.
+**Where it stands:** Phases 1-4 are done. Gateway, cost engine, dashboard, per-user drilldown, API keys, rate limiting and CSV export all work; 21 tests pass; the app is **live on Render**. Remaining: Terraform on AWS and Postgres.
 
 | Phase | What | Status |
 |:--|:--|:--|
 | **1 · Local MVP** | FastAPI gateway · cost engine · SQLite logging · dashboard · budget alert · offline mock provider | ✅ **done** |
 | **2 · Containerise + test** | `Dockerfile` · `docker-compose.yml` · healthcheck · env config · 12 pytest tests | ✅ **done** |
 | **3 · Live deploy** | Render (Docker build) · public URL · auto-seed demo data · 1m 34s first build | ✅ **done** |
-| **4 · Cloud + harden** | Terraform on AWS (ECR + ECS Fargate + RDS) · CI image push · API keys per tenant · per-user page · CSV export | 🚧 **next** |
+| **4 · Harden** | API keys (`X-API-Key`) · rate limiting · per-user drilldown · CSV export · `/healthz` · 21 tests | ✅ **done** |
+| **5 · Real cloud** | Terraform on AWS (ECR + ECS Fargate + RDS) · CI image push · Postgres migration | 🚧 **next** |
 
-Progress detail lives in [ROADMAP.md](ROADMAP.md). Last updated: **28 Nov 2026**.
+Progress detail lives in [ROADMAP.md](ROADMAP.md). Last updated: **1 Dec 2026**.
 
 ---
 
@@ -77,6 +78,11 @@ AgentCost is a **gateway** that sits in front of your model calls. Every request
 | **Dashboard** | total spend · today vs budget · spend by agent / task / model · daily sparkline · recent calls |
 | **JSON API** | `GET /api/stats` — the same data for any future frontend |
 | **Budget alert** | `AGENTCOST_BUDGET` (default $5/day) → red card + `over_budget: true` in the response |
+| **Per-user view** | `/users` lists every user's spend; `/users/{id}` shows their agents, tasks and recent calls |
+| **API keys** | create and revoke keys at `/keys`; send them as `X-API-Key` (enforced when `AGENTCOST_REQUIRE_KEY=1`) |
+| **Rate limiting** | `AGENTCOST_RATE_LIMIT` calls per minute per key (default 60), returns 429 |
+| **CSV export** | `/export/calls.csv` (every row) and `/export/summary.csv` (spend per agent) |
+| **Health check** | `/healthz` for Render, Docker and Kubernetes probes |
 | **Offline mode** | no API key needed — a mock provider answers, so the full pipeline is testable for free |
 | **Real models** | set `GEMINI_API_KEY` or `OPENAI_API_KEY` and the same route calls the real model |
 
@@ -120,6 +126,27 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 
 ---
 
+## 🔌 Endpoints
+
+| Route | What it does |
+|:--|:--|
+| `POST /v1/chat` | the gateway — tags, prices and stores one model call |
+| `GET /dashboard` | spend overview: totals, today vs budget, by agent / task / model |
+| `GET /users` · `GET /users/{id}` | per-user spend, then one user's agents, tasks and calls |
+| `GET /keys` · `POST /keys` · `POST /keys/revoke` | manage API keys |
+| `GET /export/calls.csv` · `GET /export/summary.csv` | download raw rows / agent summary |
+| `GET /api/stats` | everything above as JSON |
+| `GET /healthz` | liveness probe |
+
+```bash
+# authenticated call
+curl -X POST https://agentcost-sb3q.onrender.com/v1/chat \
+  -H "Content-Type: application/json" -H "X-API-Key: ac_yourkey" \
+  -d '{"prompt":"hi","agent":"support-bot","task":"triage"}'
+```
+
+---
+
 ## 🗂️ Files
 
 | File | What it does | Status |
@@ -134,7 +161,8 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 | `docker-compose.yml` | Gateway + named volume, one command to run | ✅ |
 | `.env.example` | Budget + API key template | ✅ |
 | `.dockerignore` | Keeps the image small | ✅ |
-| `tests/test_app.py` | 12 tests: cost math, gateway contract, dashboard | ✅ |
+| `auth.py` | API key check + per-key rate limiting | ✅ |
+| `tests/test_app.py` | 21 tests: cost math, gateway, auth, rate limit, users, export | ✅ |
 | `ROADMAP.md` | Phase-by-phase checklist | ✅ |
 | `infra/*.tf` | Terraform: ECR, ECS Fargate, logs, DB | ⬜ next |
 | `.github/workflows/ci.yml` | Test + build + push image on every push | ⬜ |
@@ -158,12 +186,13 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 - [x] Dashboard: totals, per-agent / per-task / per-model breakdown, budget alert
 - [x] Offline mock provider (runs with zero API keys)
 - [x] `Dockerfile` + `docker-compose.yml` + `.env.example`
-- [x] 12 tests: cost math, gateway contract, tagging, budget flag, dashboard render
+- [x] 21 tests: cost math, gateway, tagging, budget flag, auth, rate limit, users, CSV export
 - [ ] GitHub Actions CI (lint + tests on push)
 - [x] Live public deployment (Render, Docker)
 - [ ] Terraform deploy on AWS (ECS Fargate + RDS) with a public URL
-- [ ] API keys per tenant + rate limiting
-- [ ] Per-user drilldown page and CSV export
+- [x] API keys + rate limiting
+- [x] Per-user drilldown page and CSV export
+- [x] `/healthz` health endpoint
 - [ ] Weekly email digest of the biggest cost movers
 
 ---
@@ -174,6 +203,3 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 [GitHub](https://github.com/khushiyadav-Dev) · [LinkedIn](https://www.linkedin.com/in/khushi-yadav-6417213a7)
 
 <sub>Built to answer one question every team asks too late: where did the token budget actually go?</sub>
-
-
-

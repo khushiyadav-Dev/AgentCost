@@ -20,19 +20,25 @@ Living document. Tick items as they ship; the README shows the current phase.
 - [x] `.dockerignore` so the image stays small
 - [x] 12 pytest tests: cost math, gateway contract, tagging, budget flag, stats shape, dashboard render
 
-## Phase 3 — Deploy on AWS ⬜ (next)
+## Phase 3 — Live deploy ✅ (done)
+
+- [x] Docker build on Render with a public URL
+- [x] Auto-seed demo data when the database is empty
+- [x] `/healthz` liveness endpoint
+
+## Phase 4 — Harden ✅ (done)
+
+- [x] API keys (`X-API-Key`) with create / list / revoke at `/keys`
+- [x] Rate limiting per key per minute (429 on excess)
+- [x] Per-user drilldown: `/users` and `/users/{id}`
+- [x] CSV export: `/export/calls.csv`, `/export/summary.csv`
+- [x] 21 tests passing
+
+## Phase 5 — Real cloud ⬜ (next)
 
 - [ ] `infra/` Terraform: ECR repo, ECS Fargate service, ALB, CloudWatch log group
 - [ ] Database: RDS Postgres (or SQLite on EFS for a cheaper demo)
-- [ ] Secrets: API keys in SSM Parameter Store, not in the image
-- [ ] Public URL + screenshot in the README
+- [ ] Secrets in SSM Parameter Store, not in the image
 - [ ] `docker push` to ECR from GitHub Actions
-
-## Phase 4 — Harden ⬜
-
-- [ ] Per-tenant API keys + rate limiting
-- [ ] Per-user drilldown page
-- [ ] CSV / JSON export
 - [ ] Weekly email digest of the biggest cost movers
-- [ ] Postgres migration path (SQLite → Postgres in one command)
 - [ ] Load test: 1M calls/day story in the README

@@ -95,3 +95,81 @@ def test_root_redirects_to_dashboard(client):
     r = client.get("/", follow_redirects=False)
     assert r.status_code in (302, 307)
     assert r.headers["location"] == "/dashboard"
+
+
+# ------------------------------------------------------- health, users, keys
+def test_healthz(client):
+    r = client.get("/healthz")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ok"
+
+
+def test_users_page_lists_users(client):
+    r = client.get("/users")
+    assert r.status_code == 200
+    assert "Users" in r.text
+
+
+def test_user_detail_page(client):
+    client.post("/v1/chat", json={"prompt": "hi", "agent": "a1",
+                                  "user_id": "u_page_test", "task": "t1"})
+    r = client.get("/users/u_page_test")
+    assert r.status_code == 200
+    assert "u_page_test" in r.text
+
+
+def test_create_and_revoke_key(client):
+    r = client.post("/keys", data={"label": "test-key"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert "created=ac_" in r.headers["location"]
+    keys = db.list_keys()
+    assert any(k["label"] == "test-key" for k in keys)
+
+    key = keys[0]["key"]
+    r = client.post("/keys/revoke", data={"key": key}, follow_redirects=False)
+    assert r.status_code == 303
+    assert db.get_key(key) is None
+
+
+# ------------------------------------------------------------------- export
+def test_export_calls_csv(client):
+    r = client.get("/export/calls.csv")
+    assert r.status_code == 200
+    assert "text/csv" in r.headers["content-type"]
+    first = r.text.splitlines()[0]
+    assert first.startswith("id,ts,agent,user_id,task,model")
+
+
+def test_export_summary_csv(client):
+    r = client.get("/export/summary.csv")
+    assert r.status_code == 200
+    assert r.text.splitlines()[0] == "agent,calls,tokens,spend_usd"
+
+
+# --------------------------------------------------------------------- auth
+def test_key_required_when_enforced(client, monkeypatch):
+    monkeypatch.setattr(app_module.auth, "REQUIRE_KEY", True)
+    app_module.auth.reset()
+
+    r = client.post("/v1/chat", json={"prompt": "hi"})
+    assert r.status_code == 401
+
+    key = db.create_key("enforced-test")
+    r = client.post("/v1/chat", json={"prompt": "hi"}, headers={"X-API-Key": key})
+    assert r.status_code == 200
+
+
+def test_invalid_key_is_rejected(client, monkeypatch):
+    monkeypatch.setattr(app_module.auth, "REQUIRE_KEY", True)
+    app_module.auth.reset()
+    r = client.post("/v1/chat", json={"prompt": "hi"}, headers={"X-API-Key": "ac_nope"})
+    assert r.status_code == 401
+
+
+def test_rate_limit_returns_429(client, monkeypatch):
+    monkeypatch.setattr(app_module.auth, "RATE_LIMIT", 2)
+    monkeypatch.setattr(app_module.auth, "REQUIRE_KEY", False)
+    app_module.auth.reset()
+    codes = [client.post("/v1/chat", json={"prompt": "hi"}).status_code for _ in range(4)]
+    assert 429 in codes
+    app_module.auth.reset()
