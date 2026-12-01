@@ -1,0 +1,23 @@
+# Render Blueprint — the whole deployment as code.
+# Import it at https://dashboard.render.com/blueprints (New Blueprint Instance)
+# and Render will create the service exactly like this.
+services:
+  - type: web
+    name: agentcost
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: AGENTCOST_BUDGET
+        value: "5.00"
+      - key: AGENTCOST_AUTOSEED
+        value: "1"
+      - key: AGENTCOST_REQUIRE_KEY
+        value: "0"
+      - key: AGENTCOST_RATE_LIMIT
+        value: "60"
+      - key: AGENTCOST_DB
+        value: /data/agentcost.db

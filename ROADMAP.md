@@ -34,7 +34,12 @@ Living document. Tick items as they ship; the README shows the current phase.
 - [x] CSV export: `/export/calls.csv`, `/export/summary.csv`
 - [x] 21 tests passing
 
-## Phase 5 — Real cloud ⬜ (next)
+## Phase 5 — Ship like a team ✅ (done)
+
+- [x] GitHub Actions CI: pytest + docker build + container smoke test
+- [x] `render.yaml` blueprint — deployment as code
+
+## Phase 6 — Real cloud ⬜ (next)
 
 - [ ] `infra/` Terraform: ECR repo, ECS Fargate service, ALB, CloudWatch log group
 - [ ] Database: RDS Postgres (or SQLite on EFS for a cheaper demo)

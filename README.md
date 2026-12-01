@@ -7,8 +7,9 @@
 **A self-hosted gateway + dashboard for LLM cost attribution.**
 
 [![Live Demo](https://img.shields.io/badge/%E2%96%B6%20LIVE%20DEMO-agentcost--sb3q.onrender.com-00D2FF?style=for-the-badge&logo=render&logoColor=black)](https://agentcost-sb3q.onrender.com/dashboard)
+[![CI](https://github.com/khushiyadav-Dev/AgentCost/actions/workflows/ci.yml/badge.svg)](https://github.com/khushiyadav-Dev/AgentCost/actions/workflows/ci.yml)
 ![Status](https://img.shields.io/badge/status-live%20%C2%B7%20in%20progress-f0a500?style=for-the-badge)
-![Phase](https://img.shields.io/badge/phase-4%20of%205%20·%20hardened-00D2FF?style=for-the-badge)
+![Phase](https://img.shields.io/badge/phase-5%20of%206%20·%20ci%20%2B%20iac-00D2FF?style=for-the-badge)
 ![Tests](https://img.shields.io/badge/tests-21%20passing-34d399?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
@@ -23,7 +24,7 @@
 
 ## 📍 Project status
 
-**Where it stands:** Phases 1-4 are done. Gateway, cost engine, dashboard, per-user drilldown, API keys, rate limiting and CSV export all work; 21 tests pass; the app is **live on Render**. Remaining: Terraform on AWS and Postgres.
+**Where it stands:** Phases 1-5 are done. Gateway, cost engine, dashboard, per-user drilldown, API keys, rate limiting and CSV export all work; 21 tests pass; the app is **live on Render**. Remaining: Terraform on AWS and Postgres.
 
 | Phase | What | Status |
 |:--|:--|:--|
@@ -31,7 +32,8 @@
 | **2 · Containerise + test** | `Dockerfile` · `docker-compose.yml` · healthcheck · env config · 12 pytest tests | ✅ **done** |
 | **3 · Live deploy** | Render (Docker build) · public URL · auto-seed demo data · 1m 34s first build | ✅ **done** |
 | **4 · Harden** | API keys (`X-API-Key`) · rate limiting · per-user drilldown · CSV export · `/healthz` · 21 tests | ✅ **done** |
-| **5 · Real cloud** | Terraform on AWS (ECR + ECS Fargate + RDS) · CI image push · Postgres migration | 🚧 **next** |
+| **5 · Ship like a team** | GitHub Actions CI (tests + docker build + smoke test) · `render.yaml` blueprint | ✅ **done** |
+| **6 · Real cloud** | Terraform on AWS (ECR + ECS Fargate + RDS) · Postgres migration | 🚧 **next** |
 
 Progress detail lives in [ROADMAP.md](ROADMAP.md). Last updated: **1 Dec 2026**.
 
@@ -126,6 +128,20 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 
 ---
 
+## ⚙️ CI and infrastructure as code
+
+Every push runs **`.github/workflows/ci.yml`**:
+
+1. installs `requirements-dev.txt` and runs the **21 tests**
+2. builds the **Docker image**
+3. starts the container and hits **`/healthz`** — if the image is broken, the build goes red
+
+The deployment itself is described in **`render.yaml`** (runtime, plan, region, health check path,
+all environment variables), so the service can be recreated from the repo instead of clicked together
+by hand. Import it at `dashboard.render.com/blueprints`.
+
+---
+
 ## 🔌 Endpoints
 
 | Route | What it does |
@@ -164,6 +180,8 @@ curl -X POST https://agentcost-sb3q.onrender.com/v1/chat \
 | `auth.py` | API key check + per-key rate limiting | ✅ |
 | `tests/test_app.py` | 21 tests: cost math, gateway, auth, rate limit, users, export | ✅ |
 | `ROADMAP.md` | Phase-by-phase checklist | ✅ |
+| `.github/workflows/ci.yml` | CI: pytest + docker build + container smoke test on every push | ✅ |
+| `render.yaml` | Render Blueprint — the deployment as code | ✅ |
 | `infra/*.tf` | Terraform: ECR, ECS Fargate, logs, DB | ⬜ next |
 | `.github/workflows/ci.yml` | Test + build + push image on every push | ⬜ |
 
@@ -187,7 +205,8 @@ curl -X POST https://agentcost-sb3q.onrender.com/v1/chat \
 - [x] Offline mock provider (runs with zero API keys)
 - [x] `Dockerfile` + `docker-compose.yml` + `.env.example`
 - [x] 21 tests: cost math, gateway, tagging, budget flag, auth, rate limit, users, CSV export
-- [ ] GitHub Actions CI (lint + tests on push)
+- [x] GitHub Actions CI: pytest + docker build + smoke test
+- [x] `render.yaml` blueprint (deployment as code)
 - [x] Live public deployment (Render, Docker)
 - [ ] Terraform deploy on AWS (ECS Fargate + RDS) with a public URL
 - [x] API keys + rate limiting
