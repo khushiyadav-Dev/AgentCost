@@ -39,11 +39,18 @@ Living document. Tick items as they ship; the README shows the current phase.
 - [x] GitHub Actions CI: pytest + docker build + container smoke test
 - [x] `render.yaml` blueprint — deployment as code
 
-## Phase 6 — Real cloud ⬜ (next)
+## Phase 6 — Terraform for AWS 🟡 (code written, not applied)
 
-- [ ] `infra/` Terraform: ECR repo, ECS Fargate service, ALB, CloudWatch log group
-- [ ] Database: RDS Postgres (or SQLite on EFS for a cheaper demo)
-- [ ] Secrets in SSM Parameter Store, not in the image
-- [ ] `docker push` to ECR from GitHub Actions
+- [x] `infra/` module: ECR, ECS Fargate, ALB, security groups, IAM roles, CloudWatch logs
+- [x] Variables, outputs, `terraform.tfvars.example`
+- [x] `infra/README.md` with apply steps and the real monthly cost
+- [ ] Run `terraform validate` + `plan` on a laptop with Terraform installed
+- [ ] Apply on a real AWS account, screenshot the ALB URL, then destroy
+
+## Phase 7 — Data layer ⬜
+
+- [ ] RDS Postgres instead of SQLite in the container
+- [ ] HTTPS listener (ACM certificate + 443)
+- [ ] Autoscaling policy on the ECS service
+- [ ] Secrets in SSM Parameter Store
 - [ ] Weekly email digest of the biggest cost movers
-- [ ] Load test: 1M calls/day story in the README

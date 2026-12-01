@@ -9,7 +9,7 @@
 [![Live Demo](https://img.shields.io/badge/%E2%96%B6%20LIVE%20DEMO-agentcost--sb3q.onrender.com-00D2FF?style=for-the-badge&logo=render&logoColor=black)](https://agentcost-sb3q.onrender.com/dashboard)
 [![CI](https://github.com/khushiyadav-Dev/AgentCost/actions/workflows/ci.yml/badge.svg)](https://github.com/khushiyadav-Dev/AgentCost/actions/workflows/ci.yml)
 ![Status](https://img.shields.io/badge/status-live%20%C2%B7%20in%20progress-f0a500?style=for-the-badge)
-![Phase](https://img.shields.io/badge/phase-5%20of%206%20·%20ci%20%2B%20iac-00D2FF?style=for-the-badge)
+![Phase](https://img.shields.io/badge/phase-6%20of%207%20·%20terraform-00D2FF?style=for-the-badge)
 ![Tests](https://img.shields.io/badge/tests-21%20passing-34d399?style=for-the-badge)
 ![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
@@ -24,7 +24,7 @@
 
 ## 📍 Project status
 
-**Where it stands:** Phases 1-5 are done. Gateway, cost engine, dashboard, per-user drilldown, API keys, rate limiting and CSV export all work; 21 tests pass; the app is **live on Render**. Remaining: Terraform on AWS and Postgres.
+**Where it stands:** Phases 1-5 are done. Gateway, cost engine, dashboard, per-user drilldown, API keys, rate limiting and CSV export all work; 21 tests pass; the app is **live on Render**. The AWS stack exists as a Terraform module but has not been applied — there is no AWS account yet, and the module is documented with its real cost (~$20-25/month).
 
 | Phase | What | Status |
 |:--|:--|:--|
@@ -33,7 +33,8 @@
 | **3 · Live deploy** | Render (Docker build) · public URL · auto-seed demo data · 1m 34s first build | ✅ **done** |
 | **4 · Harden** | API keys (`X-API-Key`) · rate limiting · per-user drilldown · CSV export · `/healthz` · 21 tests | ✅ **done** |
 | **5 · Ship like a team** | GitHub Actions CI (tests + docker build + smoke test) · `render.yaml` blueprint | ✅ **done** |
-| **6 · Real cloud** | Terraform on AWS (ECR + ECS Fargate + RDS) · Postgres migration | 🚧 **next** |
+| **6 · Real cloud** | Terraform module: ECR + ECS Fargate + ALB + CloudWatch (`infra/`) — **written, validated locally, not applied** (no AWS account) | 🟡 **code ready** |
+| **7 · Data layer** | RDS Postgres, HTTPS, autoscaling | ⬜ not started |
 
 Progress detail lives in [ROADMAP.md](ROADMAP.md). Last updated: **1 Dec 2026**.
 
@@ -142,6 +143,24 @@ by hand. Import it at `dashboard.render.com/blueprints`.
 
 ---
 
+## ☁️ Deploy on AWS (Terraform)
+
+`infra/` contains a real Terraform module: ECR image repository, ECS Fargate service behind an
+Application Load Balancer, two security groups, two IAM roles and a CloudWatch log group.
+
+```bash
+cd infra
+terraform init && terraform validate && terraform plan   # nothing is charged at this stage
+```
+
+> ⚠️ **Not applied yet** — no AWS account. It is written and reviewed, not proven against a live
+> account. Read `infra/README.md` first: the ALB alone costs roughly **$16-18/month**, which free
+> tier does not cover. `terraform destroy` when you finish.
+
+The free, always-on deployment remains the Render one linked at the top.
+
+---
+
 ## 🔌 Endpoints
 
 | Route | What it does |
@@ -182,6 +201,7 @@ curl -X POST https://agentcost-sb3q.onrender.com/v1/chat \
 | `ROADMAP.md` | Phase-by-phase checklist | ✅ |
 | `.github/workflows/ci.yml` | CI: pytest + docker build + container smoke test on every push | ✅ |
 | `render.yaml` | Render Blueprint — the deployment as code | ✅ |
+| `infra/*.tf` | Terraform: ECR, ECS Fargate, ALB, IAM, CloudWatch (not applied) | 🟡 |
 | `infra/*.tf` | Terraform: ECR, ECS Fargate, logs, DB | ⬜ next |
 | `.github/workflows/ci.yml` | Test + build + push image on every push | ⬜ |
 
@@ -208,7 +228,8 @@ curl -X POST https://agentcost-sb3q.onrender.com/v1/chat \
 - [x] GitHub Actions CI: pytest + docker build + smoke test
 - [x] `render.yaml` blueprint (deployment as code)
 - [x] Live public deployment (Render, Docker)
-- [ ] Terraform deploy on AWS (ECS Fargate + RDS) with a public URL
+- [x] Terraform module for AWS (ECR + ECS Fargate + ALB + logs) — written, not applied
+- [ ] Apply it on a real AWS account and add the screenshot
 - [x] API keys + rate limiting
 - [x] Per-user drilldown page and CSV export
 - [x] `/healthz` health endpoint

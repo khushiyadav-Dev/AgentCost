@@ -1,0 +1,6 @@
+aws_region    = "ap-south-1"
+project       = "agentcost"
+owner         = "khushi"
+image_tag     = "latest"
+desired_count = 1
+budget_usd    = "5.00"
