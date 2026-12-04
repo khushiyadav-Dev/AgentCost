@@ -10,7 +10,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py db.py pricing.py seed.py ./
+COPY *.py ./
 
 # SQLite lives on a volume, not inside the image
 RUN mkdir -p /data
