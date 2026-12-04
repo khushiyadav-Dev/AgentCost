@@ -2,4 +2,12 @@ agentcost.db
 __pycache__/
 *.pyc
 .venv/
+venv/
 .env
+
+# terraform — state and downloaded providers never go to git.
+# .terraform.lock.hcl IS committed on purpose: it pins provider versions.
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log

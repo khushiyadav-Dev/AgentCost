@@ -33,7 +33,7 @@
 | **3 · Live deploy** | Render (Docker build) · public URL · auto-seed demo data · 1m 34s first build | ✅ **done** |
 | **4 · Harden** | API keys (`X-API-Key`) · rate limiting · per-user drilldown · CSV export · `/healthz` · 21 tests | ✅ **done** |
 | **5 · Ship like a team** | GitHub Actions CI (tests + docker build + smoke test) · `render.yaml` blueprint | ✅ **done** |
-| **6 · Real cloud** | Terraform module: ECR + ECS Fargate + ALB + CloudWatch (`infra/`) — **written, validated locally, not applied** (no AWS account) | 🟡 **code ready** |
+| **6 · Real cloud** | Terraform module: ECR + ECS Fargate + ALB + CloudWatch — **`terraform validate` passes** (Terraform 1.17.2, AWS provider 5.100.0), not applied (no AWS account) | 🟡 **code ready** |
 | **7 · Data layer** | RDS Postgres, HTTPS, autoscaling | ⬜ not started |
 
 Progress detail lives in [ROADMAP.md](ROADMAP.md). Last updated: **1 Dec 2026**.
@@ -153,9 +153,13 @@ cd infra
 terraform init && terraform validate && terraform plan   # nothing is charged at this stage
 ```
 
-> ⚠️ **Not applied yet** — no AWS account. It is written and reviewed, not proven against a live
-> account. Read `infra/README.md` first: the ALB alone costs roughly **$16-18/month**, which free
-> tier does not cover. `terraform destroy` when you finish.
+> ✅ **Validated:** `terraform init` + `terraform validate` pass on Terraform **v1.17.2** with the
+> AWS provider **v5.100.0**; `.terraform.lock.hcl` is committed so the provider version is pinned.
+>
+> ⚠️ **Not applied yet** — no AWS account. Validated is not the same as deployed: it proves the
+> configuration is syntactically correct and internally consistent, not that the resources exist.
+> Read `infra/README.md` first: the ALB alone costs roughly **$16-18/month**, which free tier does
+> not cover. `terraform destroy` when you finish.
 
 The free, always-on deployment remains the Render one linked at the top.
 

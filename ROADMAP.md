@@ -44,7 +44,8 @@ Living document. Tick items as they ship; the README shows the current phase.
 - [x] `infra/` module: ECR, ECS Fargate, ALB, security groups, IAM roles, CloudWatch logs
 - [x] Variables, outputs, `terraform.tfvars.example`
 - [x] `infra/README.md` with apply steps and the real monthly cost
-- [ ] Run `terraform validate` + `plan` on a laptop with Terraform installed
+- [x] `terraform init` + `terraform validate` pass on Terraform v1.17.2 (AWS provider v5.100.0)
+- [ ] `terraform plan` (needs AWS credentials)
 - [ ] Apply on a real AWS account, screenshot the ALB URL, then destroy
 
 ## Phase 7 — Data layer ⬜

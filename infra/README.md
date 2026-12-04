@@ -3,9 +3,13 @@
 This module runs the container on **ECS Fargate** behind an **Application Load Balancer**,
 with the image stored in **ECR** and logs in **CloudWatch**.
 
-> ⚠️ **Not applied yet.** The stack is written and reviewed, but it has never been run against
-> a real AWS account — this project has no AWS account. Run `terraform validate` and `terraform plan`
-> first, and read the cost warning below before applying.
+> ✅ **Validated.** `terraform init` and `terraform validate` both pass on **Terraform v1.17.2**
+> with **AWS provider v5.100.0**; the generated `.terraform.lock.hcl` is committed, so the provider
+> version is pinned.
+>
+> ⚠️ **Not applied.** Validated is not deployed — the configuration is correct, but no AWS account
+> exists yet, so nothing has been created and `terraform plan` has not been run. Read the cost
+> warning below before applying.
 
 ---
 
