@@ -81,6 +81,7 @@ AgentCost is a **gateway** that sits in front of your model calls. Every request
 | **Dashboard** | total spend · today vs budget · spend by agent / task / model · daily sparkline · recent calls |
 | **JSON API** | `GET /api/stats` — the same data for any future frontend |
 | **Budget alert** | `AGENTCOST_BUDGET` (default $5/day) → red card + `over_budget: true` in the response |
+| **Playground** | `/playground` — type a prompt, pick agent/task/model, press Send; the call is priced and logged, and the dashboard moves |
 | **Per-user view** | `/users` lists every user's spend; `/users/{id}` shows their agents, tasks and recent calls |
 | **API keys** | create and revoke keys at `/keys`; send them as `X-API-Key` (enforced when `AGENTCOST_REQUIRE_KEY=1`) |
 | **Rate limiting** | `AGENTCOST_RATE_LIMIT` calls per minute per key (default 60), returns 429 |
@@ -171,6 +172,7 @@ The free, always-on deployment remains the Render one linked at the top.
 |:--|:--|
 | `POST /v1/chat` | the gateway — tags, prices and stores one model call |
 | `GET /dashboard` | spend overview: totals, today vs budget, by agent / task / model |
+| `GET /playground` · `POST /playground` | a form to send a test call — response, cost and tokens, saved like a real call |
 | `GET /users` · `GET /users/{id}` | per-user spend, then one user's agents, tasks and calls |
 | `GET /keys` · `POST /keys` · `POST /keys/revoke` | manage API keys |
 | `GET /export/calls.csv` · `GET /export/summary.csv` | download raw rows / agent summary |

@@ -151,6 +151,111 @@ def stats():
 
 
 
+
+# --------------------------------------------------------------- playground
+PLAYGROUND_FORM = """
+<div class="card" style="margin-bottom:18px">
+<form method="post" action="/playground">
+  <div class="k" style="margin-bottom:8px">Prompt</div>
+  <textarea name="prompt" rows="3" placeholder="Summarise this support ticket about a refund"
+    style="width:100%;padding:12px;border-radius:10px;border:1px solid #1e2a44;background:#0b1220;
+    color:#e8eefc;font:14px/1.5 inherit;resize:vertical"></textarea>
+  <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+    <label style="flex:1;min-width:140px"><span class="k">Agent</span>
+      <input name="agent" value="support-bot" style="width:100%;padding:9px 11px;border-radius:10px;
+        border:1px solid #1e2a44;background:#0b1220;color:#e8eefc"></label>
+    <label style="flex:1;min-width:140px"><span class="k">Task</span>
+      <input name="task" value="ticket-triage" style="width:100%;padding:9px 11px;border-radius:10px;
+        border:1px solid #1e2a44;background:#0b1220;color:#e8eefc"></label>
+    <label style="flex:1;min-width:120px"><span class="k">User</span>
+      <input name="user_id" value="u_101" style="width:100%;padding:9px 11px;border-radius:10px;
+        border:1px solid #1e2a44;background:#0b1220;color:#e8eefc"></label>
+    <label style="flex:1;min-width:160px"><span class="k">Model</span>
+      <select name="model" style="width:100%;padding:9px 11px;border-radius:10px;
+        border:1px solid #1e2a44;background:#0b1220;color:#e8eefc">
+        <option value="mock-1">mock-1 (free, no key)</option>
+        <option value="gpt-4o-mini">gpt-4o-mini</option>
+        <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        <option value="gpt-4o">gpt-4o (expensive)</option>
+      </select></label>
+  </div>
+  <button class="btn primary" style="margin-top:14px">Send this call →</button>
+</form>
+</div>
+"""
+
+
+@app.get("/playground", response_class=HTMLResponse)
+def playground():
+    body = (PLAYGROUND_FORM +
+            "<p class='sub'>This posts to the same <code>/v1/chat</code> gateway the API uses. "
+            "Every call you send here appears on the dashboard immediately — refresh it after.</p>"
+            "<h2>Latest calls from the playground</h2>" + playground_recent())
+    return page("Playground", body)
+
+
+def playground_recent(limit: int = 8) -> str:
+    rows = [r for r in db.recent(60) if r.get("api_key") == "playground"][:limit]
+    if not rows:
+        return "<table><tr><td style='color:#8b9bb4'>No playground calls yet — send one above.</td></tr></table>"
+    body = "".join(
+        f"<tr><td>{r['ts'][11:19]}</td><td>{r['agent']}</td><td>{r['task']}</td>"
+        f"<td>{r['model']}</td><td class='n'>{r['prompt_tokens'] + r['completion_tokens']:,}</td>"
+        f"<td class='n'>{money(r['cost_usd'])}</td></tr>" for r in rows)
+    return ("<table><tr><th>Time</th><th>Agent</th><th>Task</th><th>Model</th>"
+            f"<th class='n'>Tokens</th><th class='n'>Cost</th></tr>{body}</table>")
+
+
+@app.post("/playground", response_class=HTMLResponse)
+def playground_send(prompt: str = Form(""), agent: str = Form("support-bot"),
+                    task: str = Form("ticket-triage"), user_id: str = Form("u_101"),
+                    model: str = Form("mock-1")):
+    if not prompt.strip():
+        return page("Playground", PLAYGROUND_FORM +
+                    "<div class='card warn'>Prompt khaali hai — kuch likho.</div>")
+
+    started = time.time()
+    try:
+        text, p_tok, c_tok = call_provider(model, prompt)
+        err = None
+    except Exception as exc:                       # noqa: BLE001
+        text, p_tok, c_tok, err = "", 0, 0, str(exc)
+    latency = int((time.time() - started) * 1000)
+
+    if err is None:
+        db.insert_call({
+            "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "agent": agent or "playground", "user_id": user_id or "anonymous",
+            "task": task or "general", "model": model,
+            "prompt_tokens": p_tok, "completion_tokens": c_tok,
+            "cost_usd": cost_usd(model, p_tok, c_tok), "latency_ms": latency,
+            "api_key": "playground",
+        })
+
+    if err:
+        result = f"<div class='card warn'><div class='k'>Provider error</div><div class='v' style='font-size:15px'>{err}</div></div>"
+    else:
+        cost = cost_usd(model, p_tok, c_tok)
+        result = f"""
+<div class="cards" style="margin-bottom:16px">
+  <div class="card"><div class="k">Cost of this call</div><div class="v">{money(cost)}</div></div>
+  <div class="card"><div class="k">Tokens</div><div class="v">{p_tok + c_tok:,}</div>
+    <div class="k" style="margin-top:6px">prompt {p_tok} · completion {c_tok}</div></div>
+  <div class="card"><div class="k">Latency</div><div class="v">{latency} ms</div></div>
+  <div class="card"><div class="k">Model</div><div class="v" style="font-size:17px">{model}</div></div>
+</div>
+<div class="card" style="margin-bottom:16px">
+  <div class="k">Response</div>
+  <div style="margin-top:8px;font-size:15px;line-height:1.6">{text}</div>
+</div>"""
+
+    body = (result + PLAYGROUND_FORM +
+            "<p class='sub'>Row saved to <code>calls</code> with <code>api_key = playground</code>. "
+            "Dashboard pe jaake dekho — numbers badh gaye honge.</p>"
+            "<h2>Latest calls from the playground</h2>" + playground_recent())
+    return page("Playground", body)
+
+
 # ------------------------------------------------------------------- users
 def page(title: str, body: str) -> str:
     return f"""<!doctype html><html><head><meta charset="utf-8">
@@ -321,6 +426,7 @@ a{color:#22d3ee}
 
 NAV = """<div class="nav">
 <a href="/dashboard">Dashboard</a>
+<a href="/playground">Playground</a>
 <a href="/users">Users</a>
 <a href="/keys">API keys</a>
 <a href="/export/calls.csv">Download calls.csv</a>
@@ -330,6 +436,9 @@ NAV = """<div class="nav">
 
 
 def money(x: float) -> str:
+    """Small amounts need more decimals — a single cheap call is ~$0.00002."""
+    if x < 0.01:
+        return f"${x:,.6f}"
     return f"${x:,.4f}" if x < 1 else f"${x:,.2f}"
 
 
@@ -370,6 +479,7 @@ def dashboard():
 <title>AgentCost — dashboard</title><style>{CSS}</style></head><body><div class="wrap">
 <h1>AgentCost</h1>
 <div class="sub">Where your LLM bill actually goes — per agent, per task, per user.</div>
+<div class="sub" style="margin-top:-14px">New here? Open <a href="/playground">Playground</a> and send a test call — the numbers below will move.</div>
 {NAV}
 
 <div class="cards">
